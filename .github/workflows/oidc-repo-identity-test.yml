@@ -1,0 +1,55 @@
+# Copy to <repo>/.github/workflows/ in a repo owned by changwy-jfrog.
+# Verifies that a GitHub OIDC token exchanged on changwy3 carries the repository as the username,
+# and triggers one allowed pull + one Curation block so audit / webhook show that username.
+name: oidc-repo-identity-test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/oidc-repo-identity]
+    paths: [.github/workflows/oidc-repo-identity-test.yml]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  JF_URL: https://changwy3.jfrog.io
+  NPM_REPO: curation-demo-npm-remote
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup JFrog CLI (OIDC)
+        id: jf
+        uses: jfrog/setup-jfrog-cli@v4
+        env:
+          JF_URL: ${{ env.JF_URL }}
+        with:
+          oidc-provider-name: github-actions-oidc
+          oidc-audience: changwy3
+
+      - name: Show token identity
+        run: |
+          echo "oidc-user = ${{ steps.jf.outputs.oidc-user }}"
+          # Expected: changwy-jfrog_<repo-name>
+
+      - name: Configure npm with OIDC token
+        run: |
+          REG="${JF_URL#https://}/artifactory/api/npm/${NPM_REPO}/"
+          {
+            echo "registry=https://${REG}"
+            echo "//${REG}:_authToken=${{ steps.jf.outputs.oidc-token }}"
+          } > ~/.npmrc
+
+      - name: Allowed pull (audit event)
+        run: npm pack lodash@4.17.21 --dry-run
+
+      - name: Blocked pull (Curation block event -> webhook)
+        run: |
+          if npm pack crossenv --dry-run; then
+            echo "::warning::crossenv was NOT blocked"
+          else
+            echo "crossenv blocked by Curation (expected)"
+          fi
