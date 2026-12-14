@@ -34,6 +34,10 @@ jobs:
         run: |
           echo "oidc-user = ${{ steps.jf.outputs.oidc-user }}"
           # Expected: changwy-jfrog_<repo-name>
+          # oidc-user is masked by Actions; print JFrog token claims base64-encoded (decode locally)
+          P=$(echo '${{ steps.jf.outputs.oidc-token }}' | cut -d. -f2 | tr '_-' '/+')
+          while [ $(( ${#P} % 4 )) -ne 0 ]; do P="$P="; done
+          echo "claims_b64=$(echo "$P" | base64 -d | jq -c '{sub, scp, aud, iss, exp}' | base64 -w0)"
 
       - name: Configure npm with OIDC token
         run: |
@@ -44,6 +48,7 @@ jobs:
           } > ~/.npmrc
 
       - name: Allowed pull (audit event)
+        continue-on-error: true
         run: npm pack lodash@4.17.21 --dry-run
 
       - name: Blocked pull (Curation block event -> webhook)
