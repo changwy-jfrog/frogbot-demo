@@ -5,6 +5,11 @@ name: oidc-repo-identity-test
 
 on:
   workflow_dispatch:
+    inputs:
+      blocked_version:
+        description: "@renovatebot/base-image version to fetch as a tarball (must be Curation-blocked; use a new one per run)"
+        required: false
+        default: ""
   push:
     branches: [test/oidc-repo-identity]
     paths: [.github/workflows/oidc-repo-identity-test.yml]
@@ -58,3 +63,13 @@ jobs:
           else
             echo "crossenv blocked by Curation (expected)"
           fi
+
+      - name: Blocked tarball download (fresh Downloads audit event)
+        if: ${{ inputs.blocked_version != '' }}
+        env:
+          V: ${{ inputs.blocked_version }}
+        run: |
+          URL="${JF_URL}/artifactory/api/npm/${NPM_REPO}/@renovatebot/base-image/-/base-image-${V}.tgz"
+          CODE=$(curl -s -o /tmp/resp -w '%{http_code}' -H "Authorization: Bearer ${{ steps.jf.outputs.oidc-token }}" "$URL")
+          echo "tarball base-image@${V} -> HTTP ${CODE}"
+          head -c 400 /tmp/resp; echo
